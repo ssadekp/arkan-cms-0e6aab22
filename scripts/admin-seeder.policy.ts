@@ -11,7 +11,7 @@ export type AdminSeederAction = "already-seeded" | "assign-roles" | "create-user
 export function getAdminSeederAction(state: AdminSeederState): AdminSeederAction {
   if (state.existingSuperAdminId) {
     if (state.existingSuperAdminId === state.targetUserId && state.targetIsSuperAdmin) {
-      return "already-seeded";
+      return state.targetIsAdmin ? "already-seeded" : "assign-roles";
     }
     throw new Error("A different super administrator already exists.");
   }

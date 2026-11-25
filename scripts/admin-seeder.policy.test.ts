@@ -22,6 +22,16 @@ describe("administrator seeder access safeguards", () => {
     })).toBe("already-seeded");
   });
 
+  it("restores the standard admin role without changing the super administrator", () => {
+    expect(getAdminSeederAction({
+      targetUserId: "first-admin",
+      targetIsAdmin: false,
+      targetIsSuperAdmin: true,
+      anyAdminExists: true,
+      existingSuperAdminId: "first-admin",
+    })).toBe("assign-roles");
+  });
+
   it("refuses to create a second super administrator", () => {
     expect(() => getAdminSeederAction({
       targetUserId: "new-user",

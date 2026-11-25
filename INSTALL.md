@@ -38,6 +38,7 @@ bun install
 1. Go to https://supabase.com/dashboard → **New project**.
 2. Save the **Project URL**, **Project Ref**, **`anon` (publishable) key**, and **`service_role` key** — you will need all four.
 3. In **SQL Editor**, run every file in `supabase/migrations/` **in filename order** (oldest first). This creates all tables, roles, RLS policies, storage buckets, and helper functions.
+   - Then apply the app's tool-managed custom migrations in `drizzle/migrations/` in filename order. For this administrator flow, the required migration is `0004_disable_automatic_first_account_promotion.sql`; it prevents an ordinary first signup from receiving control-panel access.
 4. In **Authentication → URL Configuration**:
    - Set **Site URL** to your production URL (e.g. `https://charity.example.org`).
    - Add both `https://charity.example.org/**` and, for local dev, `http://localhost:3000/**` to **Redirect URLs**. Without this the password-reset link will bounce.
@@ -65,11 +66,6 @@ VITE_SUPABASE_PROJECT_ID=<project-ref>
 SUPABASE_URL=https://<project-ref>.supabase.co
 SUPABASE_PUBLISHABLE_KEY=<anon key>
 SUPABASE_SERVICE_ROLE_KEY=<service_role key>   # keep secret — never commit
-
-# Only for the private, one-time administrator bootstrap (`bun run seed:admin`).
-# Choose a strong unique password locally; never commit it or use a shared default.
-ADMIN_EMAIL=you@example.com
-ADMIN_PASSWORD=
 
 # Node/Docker web tier
 PORT=3000
@@ -106,7 +102,7 @@ existing administrator's email and run the seeder once.
 
 Afterwards, use `/auth` to sign in. The setup wizard no longer creates users or
 grants roles; it only configures site identity and branding after sign-in.
-The super administrator can later update account details or reset passwords in
+The super administrator can later update profile details or reset passwords in
 **Admin → Users**; administrators can also use the forgot-password email flow.
 
 ### Prepare the site storage and settings
