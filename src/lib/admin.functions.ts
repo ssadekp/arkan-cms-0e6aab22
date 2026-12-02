@@ -1,15 +1,27 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { hasActiveRole, onlyAllowedFields, selectAllowedFields } from "@/lib/security-authorization";
+
+const STAFF_ROLES = ["super_admin", "admin", "editor"] as const;
+const ADMIN_ROLES = ["super_admin", "admin"] as const;
+
+async function getActiveAccess(userId: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const [profileResult, rolesResult] = await Promise.all([
+    supabaseAdmin.from("profiles").select("status").eq("id", userId).maybeSingle(),
+    supabaseAdmin.from("user_roles").select("role").eq("user_id", userId),
+  ]);
+  return {
+    status: profileResult.data?.status ?? null,
+    roles: (rolesResult.data ?? []).map((row) => row.role),
+  };
+}
 
 async function assertStaff(userId: string) {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data } = await supabaseAdmin
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", userId)
-    .in("role", ["admin", "editor"]);
-  if (!data || data.length === 0) throw new Error("Forbidden");
+  const access = await getActiveAccess(userId);
+  if (!hasActiveRole(access.status, access.roles, STAFF_ROLES)) throw new Error("Forbidden");
+  return access;
 }
 
 export const getMyRoles = createServerFn({ method: "GET" })
@@ -83,6 +95,7 @@ export const adminListAll = createServerFn({ method: "GET" })
 /* ---------- SETTINGS ---------- */
 
 const settingsSchema = z.object({
+  scope: z.enum(["settings", "homepage", "about", "contact"]).optional().default("settings"),
   logo_url: z.string().nullable().optional(),
   favicon_url: z.string().nullable().optional(),
   primary_color: z.string().min(1),
@@ -167,12 +180,45 @@ export const saveSiteSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => settingsSchema.parse(d))
   .handler(async ({ data, context }) => {
-    await assertStaff(context.userId);
+    const access = await getActiveAccess(context.userId);
+    const allowedRoles = data.scope === "settings" ? ADMIN_ROLES : STAFF_ROLES;
+    if (!hasActiveRole(access.status, access.roles, allowedRoles)) throw new Error("Forbidden");
     const { supabaseAdmin: sb } = await import("@/integrations/supabase/client.server");
-    const { i18n, ...root } = data;
-    await sb.from("site_settings").upsert({ id: 1, ...root });
+    const { i18n, scope, ...root } = data;
+
+    const rootFields = {
+      homepage: ["hero_image", "home_about_image", "hero_slides", "show_all_sections", "show_focus_areas", "show_projects", "show_news", "show_documents", "show_partners", "show_stats"],
+      about: ["about_image"],
+      contact: ["contact_email", "contact_phone", "map_embed_url"],
+    } as const;
+    const i18nFields = {
+      homepage: ["hero_quote", "hero_title", "hero_description", "hero_tagline", "home_about_title", "home_about_text"],
+      about: ["about_title", "tagline", "about_short", "about_body"],
+      contact: ["address"],
+    } as const;
+
+    if (scope === "settings") {
+      await sb.from("site_settings").upsert({ id: 1, ...root });
+    } else {
+      const { data: currentSettings } = await sb.from("site_settings").select("*").eq("id", 1).maybeSingle();
+      const safeRoot = selectAllowedFields(root as Record<string, unknown>, rootFields[scope]);
+      await sb.from("site_settings").upsert({ ...(currentSettings ?? {}), id: 1, ...safeRoot } as any);
+    }
+
     for (const row of i18n) {
-      await sb.from("site_settings_i18n").upsert({ setting_id: 1, ...row });
+      if (scope === "settings") {
+        await sb.from("site_settings_i18n").upsert({ setting_id: 1, ...row });
+      } else {
+        const { data: currentTranslation } = await sb.from("site_settings_i18n")
+          .select("*").eq("setting_id", 1).eq("lang", row.lang).maybeSingle();
+        const safeTranslation = selectAllowedFields(row as Record<string, unknown>, i18nFields[scope]);
+        await sb.from("site_settings_i18n").upsert({
+          ...(currentTranslation ?? {}),
+          setting_id: 1,
+          lang: row.lang,
+          ...safeTranslation,
+        } as any);
+      }
     }
     return { ok: true };
   });
@@ -185,6 +231,34 @@ const resourceSchema = z.object({
   values: z.record(z.string(), z.any()),
   i18n: z.array(z.object({ lang: z.enum(["ar", "en"]) }).passthrough()).optional(),
 });
+
+const resourceWritableFields: Record<string, readonly string[]> = {
+  pages: ["slug", "hero_image", "show_in_nav", "nav_order", "published"],
+  focus_areas: ["slug", "hero_image", "gallery", "sort_order", "published", "icon"],
+  projects: ["slug", "hero_image", "gallery", "focus_area_id", "sort_order", "published", "status", "latitude", "longitude"],
+  news: ["slug", "hero_image", "gallery", "published"],
+  partners: ["name", "logo_url", "website_url", "show_on_home", "sort_order"],
+  homepage_stats: ["icon", "value", "sort_order", "active"],
+  albums: ["slug", "cover_image", "gallery", "published"],
+  video_albums: ["slug", "cover_image", "videos", "published"],
+  about_values: ["icon", "image", "sort_order", "published"],
+  team_members: ["photo", "sort_order", "published"],
+  articles: ["slug", "hero_image", "gallery", "published"],
+};
+
+const translationWritableFields: Record<string, readonly string[]> = {
+  pages: ["title", "body", "seo_title", "seo_description"],
+  focus_areas: ["title", "description"],
+  projects: ["title", "description", "city"],
+  news: ["title", "description", "body"],
+  partners: ["name"],
+  homepage_stats: ["label"],
+  albums: ["title", "description"],
+  video_albums: ["title", "description"],
+  about_values: ["title", "description"],
+  team_members: ["name", "description", "position", "role"],
+  articles: ["title", "description", "body"],
+};
 
 const i18nKeyMap: Record<string, { table: string; fk: string }> = {
   pages: { table: "pages_i18n", fk: "page_id" },
@@ -208,19 +282,23 @@ export const saveResource = createServerFn({ method: "POST" })
     await assertStaff(context.userId);
     const { supabaseAdmin: sb } = await import("@/integrations/supabase/client.server");
     const tbl = sb.from(data.table as any) as any;
+    const values = onlyAllowedFields(data.values, resourceWritableFields[data.table] ?? []);
     let recordId = data.id;
     if (recordId) {
-      const { error } = await tbl.update(data.values).eq("id", recordId);
+      const { error } = await tbl.update(values).eq("id", recordId);
       if (error) throw new Error(error.message);
     } else {
-      const { data: ins, error } = await tbl.insert(data.values).select("id").single();
+      const { data: ins, error } = await tbl.insert(values).select("id").single();
       if (error) throw new Error(error.message);
       recordId = ins.id as string;
     }
     const map = i18nKeyMap[data.table];
     if (map && data.i18n) {
       for (const row of data.i18n) {
-        const payload = { ...row, [map.fk]: recordId };
+        const payload = {
+          [map.fk]: recordId,
+          ...onlyAllowedFields(row as Record<string, unknown>, ["lang", ...(translationWritableFields[data.table] ?? [])]),
+        };
         await (sb.from(map.table as any) as any).upsert(payload);
       }
     }

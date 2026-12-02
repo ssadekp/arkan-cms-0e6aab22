@@ -43,6 +43,7 @@ function ContactAdmin() {
       const ar = (data!.settingsI18n as any[]).find((x) => x.lang === "ar") ?? {};
       const en = (data!.settingsI18n as any[]).find((x) => x.lang === "en") ?? {};
       return save({ data: {
+        scope: "contact",
         logo_url: s.logo_url ?? null,
         primary_color: s.primary_color,
         accent_color: s.accent_color,

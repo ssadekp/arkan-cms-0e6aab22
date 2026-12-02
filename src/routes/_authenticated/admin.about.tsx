@@ -45,6 +45,7 @@ function AboutAdmin() {
       const merge = (l: "ar" | "en") =>
         mergeAboutI18n(l, all.find((x) => x.lang === l), i18n[l]);
       return save({ data: {
+        scope: "about",
         logo_url: s.logo_url ?? null,
         primary_color: s.primary_color,
         accent_color: s.accent_color,

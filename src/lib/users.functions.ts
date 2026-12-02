@@ -1,23 +1,28 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { hasActiveRole } from "@/lib/security-authorization";
 
 const ALL_ROLES = ["super_admin", "admin", "editor", "author", "user"] as const;
 type Role = (typeof ALL_ROLES)[number];
 
-async function getCallerRoles(userId: string): Promise<Role[]> {
+async function getCallerAccess(userId: string): Promise<{ status: string | null; roles: Role[] }> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", userId);
-  return ((data ?? []) as { role: Role }[]).map((r) => r.role);
+  const [profileResult, rolesResult] = await Promise.all([
+    supabaseAdmin.from("profiles").select("status").eq("id", userId).maybeSingle(),
+    supabaseAdmin.from("user_roles").select("role").eq("user_id", userId),
+  ]);
+  return {
+    status: profileResult.data?.status ?? null,
+    roles: ((rolesResult.data ?? []) as { role: Role }[]).map((r) => r.role),
+  };
 }
 
-function assertStaff(roles: Role[]) {
-  if (!roles.some((r) => r === "super_admin" || r === "admin" || r === "editor")) {
-    throw new Error("Forbidden");
-  }
+function assertStaff(access: { status: string | null; roles: Role[] }) {
+  if (!hasActiveRole(access.status, access.roles, ["super_admin", "admin", "editor"])) throw new Error("Forbidden");
 }
-function assertSuperAdmin(roles: Role[]) {
-  if (!roles.includes("super_admin")) throw new Error("Forbidden: super admin only");
+function assertSuperAdmin(access: { status: string | null; roles: Role[] }) {
+  if (!hasActiveRole(access.status, access.roles, ["super_admin"])) throw new Error("Forbidden: super admin only");
 }
 
 export const listUsers = createServerFn({ method: "GET" })
@@ -27,8 +32,8 @@ export const listUsers = createServerFn({ method: "GET" })
     role: z.string().optional().default("all"),
   }).parse(d ?? {}))
   .handler(async ({ data, context }) => {
-    const callerRoles = await getCallerRoles(context.userId);
-    assertStaff(callerRoles);
+    const caller = await getCallerAccess(context.userId);
+    assertStaff(caller);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // Get all auth users (paginated; first 1000 is fine for an admin panel)
@@ -73,7 +78,7 @@ export const listUsers = createServerFn({ method: "GET" })
       users = users.filter((u) => u.roles.includes(data.role as Role));
     }
 
-    return { users, callerRoles };
+    return { users, callerRoles: caller.roles };
   });
 
 const userPayloadSchema = z.object({
@@ -89,8 +94,8 @@ export const createUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => userPayloadSchema.parse(d))
   .handler(async ({ data, context }) => {
-    const callerRoles = await getCallerRoles(context.userId);
-    assertSuperAdmin(callerRoles);
+    const caller = await getCallerAccess(context.userId);
+    assertSuperAdmin(caller);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
@@ -128,10 +133,10 @@ export const updateUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => updateSchema.parse(d))
   .handler(async ({ data, context }) => {
-    const callerRoles = await getCallerRoles(context.userId);
-    assertStaff(callerRoles);
-    const isSuper = callerRoles.includes("super_admin");
-    const isAdmin = callerRoles.includes("admin");
+    const caller = await getCallerAccess(context.userId);
+    assertStaff(caller);
+    const isSuper = caller.roles.includes("super_admin");
+    const isAdmin = caller.roles.includes("admin");
     if (data.role && !isSuper) throw new Error("Only super admin can change role");
     if (data.status && !isSuper && !isAdmin) throw new Error("Forbidden");
 
@@ -160,8 +165,8 @@ export const deleteUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const callerRoles = await getCallerRoles(context.userId);
-    assertSuperAdmin(callerRoles);
+    const caller = await getCallerAccess(context.userId);
+    assertSuperAdmin(caller);
     if (data.id === context.userId) throw new Error("Cannot delete yourself");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.auth.admin.deleteUser(data.id);
@@ -176,8 +181,8 @@ export const adminSetUserPassword = createServerFn({ method: "POST" })
     password: z.string().min(8).max(128),
   }).parse(d))
   .handler(async ({ data, context }) => {
-    const callerRoles = await getCallerRoles(context.userId);
-    if (!callerRoles.includes("super_admin") && !callerRoles.includes("admin")) {
+    const caller = await getCallerAccess(context.userId);
+    if (!hasActiveRole(caller.status, caller.roles, ["super_admin", "admin"])) {
       throw new Error("Forbidden");
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

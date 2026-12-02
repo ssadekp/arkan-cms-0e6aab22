@@ -36,6 +36,13 @@
       "when": 1795074036227,
       "tag": "0004_disable_automatic_first_account_promotion",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796200094693,
+      "tag": "0005_tighten_selected_public_policies",
+      "breakpoints": true
     }
   ]
 }

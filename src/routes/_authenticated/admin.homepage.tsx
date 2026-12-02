@@ -65,6 +65,7 @@ function HomepagePage() {
       const arRow: any = (data?.settingsI18n as any[])?.find((x) => x.lang === "ar") ?? {};
       const enRow: any = (data?.settingsI18n as any[])?.find((x) => x.lang === "en") ?? {};
       return save({ data: {
+        scope: "homepage",
         logo_url: s.logo_url ?? null,
         favicon_url: s.favicon_url ?? null,
         primary_color: s.primary_color,

@@ -83,6 +83,7 @@ function SettingsPage() {
   const mut = useMutation({
     mutationFn: async () =>
       save({ data: {
+        scope: "settings",
         ...root,
         logo_url: root.logo_url || null,
         favicon_url: root.favicon_url || null,

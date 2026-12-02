@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { filterRowsByIds } from "@/lib/security-authorization";
 
 async function admin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -17,13 +18,15 @@ export const getSiteData = createServerFn({ method: "GET" }).handler(async () =>
     sb.from("pages_i18n").select("page_id, lang, title"),
     sb.from("menu_items" as any).select("*").eq("published", true).order("position"),
   ]);
+  const statIds = new Set((stats.data ?? []).map((row) => row.id));
+  const navPageIds = new Set((navPages.data ?? []).map((row) => row.id));
   return {
     settings: settings.data,
     settingsI18n: settingsI18n.data ?? [],
     stats: stats.data ?? [],
-    statsI18n: statsI18n.data ?? [],
+    statsI18n: filterRowsByIds(statsI18n.data, "stat_id", statIds),
     navPages: navPages.data ?? [],
-    navPagesI18n: navPagesI18n.data ?? [],
+    navPagesI18n: filterRowsByIds(navPagesI18n.data, "page_id", navPageIds),
     menuItems: (menuItems.data as any[]) ?? [],
   };
 });
@@ -42,17 +45,22 @@ export const getHomeData = createServerFn({ method: "GET" }).handler(async () =>
     sb.from("homepage_stats").select("*").eq("active", true).order("sort_order"),
     sb.from("homepage_stats_i18n").select("*"),
   ]);
+  const focusIds = new Set((focus.data ?? []).map((row) => row.id));
+  const projectIds = new Set((projects.data ?? []).map((row) => row.id));
+  const newsIds = new Set((news.data ?? []).map((row) => row.id));
+  const partnerIds = new Set((partners.data ?? []).map((row) => row.id));
+  const statIds = new Set((stats.data ?? []).map((row) => row.id));
   return {
     focus: focus.data ?? [],
-    focusI18n: focusI18n.data ?? [],
+    focusI18n: filterRowsByIds(focusI18n.data, "focus_area_id", focusIds),
     projects: projects.data ?? [],
-    projectsI18n: projectsI18n.data ?? [],
+    projectsI18n: filterRowsByIds(projectsI18n.data, "project_id", projectIds),
     news: news.data ?? [],
-    newsI18n: newsI18n.data ?? [],
+    newsI18n: filterRowsByIds(newsI18n.data, "news_id", newsIds),
     partners: partners.data ?? [],
-    partnersI18n: (partnersI18n.data as any[]) ?? [],
+    partnersI18n: filterRowsByIds(partnersI18n.data as any[], "partner_id", partnerIds),
     stats: stats.data ?? [],
-    statsI18n: statsI18n.data ?? [],
+    statsI18n: filterRowsByIds(statsI18n.data, "stat_id", statIds),
   };
 });
 
@@ -75,15 +83,18 @@ export const getFocusArea = createServerFn({ method: "GET" })
       sb.from("focus_areas_i18n").select("*"),
     ]);
     const partnerIds = new Set(((partnerLinks.data ?? []) as any[]).map((p: any) => p.partner_id));
+    const focusIds = new Set((allFocus.data ?? []).map((row) => row.id));
+    focusIds.add(focus.data.id);
+    const projectIds = new Set((projects.data ?? []).map((row) => row.id));
     return {
       focus: focus.data,
-      i18n: i18n.data ?? [],
+      i18n: filterRowsByIds(i18n.data, "focus_area_id", new Set([focus.data.id])),
       projects: projects.data ?? [],
-      projectsI18n: projectsI18n.data ?? [],
+      projectsI18n: filterRowsByIds(projectsI18n.data, "project_id", projectIds),
       partners: (partners.data ?? []).filter((p) => partnerIds.has(p.id)),
-      partnersI18n: (partnersI18n.data as any[]) ?? [],
+      partnersI18n: filterRowsByIds(partnersI18n.data as any[], "partner_id", partnerIds),
       allFocus: (allFocus.data ?? []).filter((f) => f.id !== focus.data!.id),
-      allFocusI18n: allFocusI18n.data ?? [],
+      allFocusI18n: filterRowsByIds(allFocusI18n.data, "focus_area_id", focusIds),
     };
   });
 
@@ -103,7 +114,7 @@ export const getProject = createServerFn({ method: "GET" })
       sb.from("tags").select("*"),
       sb.from("tags_i18n").select("*"),
       project.data.focus_area_id
-        ? sb.from("focus_areas").select("*").eq("id", project.data.focus_area_id).maybeSingle()
+        ? sb.from("focus_areas").select("*").eq("id", project.data.focus_area_id).eq("published", true).maybeSingle()
         : Promise.resolve({ data: null } as any),
       project.data.focus_area_id
         ? sb.from("focus_areas_i18n").select("*").eq("focus_area_id", project.data.focus_area_id)
@@ -117,19 +128,21 @@ export const getProject = createServerFn({ method: "GET" })
     ]);
     const partnerIds = new Set((partnerLinks.data ?? []).map((p) => p.partner_id));
     const tagIds = new Set((tagLinks.data ?? []).map((t) => t.tag_id));
+    const focusIds = new Set((allFocus.data ?? []).map((row) => row.id));
+    const relatedIds = new Set((related.data ?? []).map((row) => row.id));
     return {
       project: project.data,
       i18n: i18n.data ?? [],
       partners: (partners.data ?? []).filter((p) => partnerIds.has(p.id)),
-      partnersI18n: (partnersI18n.data as any[]) ?? [],
+      partnersI18n: filterRowsByIds(partnersI18n.data as any[], "partner_id", partnerIds),
       tags: (tags.data ?? []).filter((t) => tagIds.has(t.id)),
-      tagsI18n: tagsI18n.data ?? [],
+      tagsI18n: filterRowsByIds(tagsI18n.data, "tag_id", tagIds),
       focus: (focus as any).data ?? null,
-      focusI18n: ((focusI18n as any).data ?? []) as any[],
+      focusI18n: filterRowsByIds((focusI18n as any).data as any[], "focus_area_id", new Set([project.data.focus_area_id].filter(Boolean) as string[])),
       allFocus: allFocus.data ?? [],
-      allFocusI18n: allFocusI18n.data ?? [],
+      allFocusI18n: filterRowsByIds(allFocusI18n.data, "focus_area_id", focusIds),
       related: (related.data ?? []).filter((p) => p.id !== project.data!.id).slice(0, 6),
-      relatedI18n: relatedI18n.data ?? [],
+      relatedI18n: filterRowsByIds(relatedI18n.data, "project_id", relatedIds),
     };
   });
 
@@ -148,17 +161,22 @@ export const getProjectsListing = createServerFn({ method: "GET" }).handler(asyn
     sb.from("project_tags").select("*"),
     sb.from("project_partners").select("*"),
   ]);
+  const projectIds = new Set((projects.data ?? []).map((row) => row.id));
+  const focusIds = new Set((focus.data ?? []).map((row) => row.id));
+  const publishedTagLinks = filterRowsByIds(tagLinks.data, "project_id", projectIds);
+  const publishedPartnerLinks = filterRowsByIds(partnerLinks.data, "project_id", projectIds);
+  const publishedTagIds = new Set(publishedTagLinks.map((row) => row.tag_id));
   return {
     projects: projects.data ?? [],
-    projectsI18n: projectsI18n.data ?? [],
+    projectsI18n: filterRowsByIds(projectsI18n.data, "project_id", projectIds),
     focus: focus.data ?? [],
-    focusI18n: focusI18n.data ?? [],
-    tags: tags.data ?? [],
-    tagsI18n: tagsI18n.data ?? [],
+    focusI18n: filterRowsByIds(focusI18n.data, "focus_area_id", focusIds),
+    tags: (tags.data ?? []).filter((row) => publishedTagIds.has(row.id)),
+    tagsI18n: filterRowsByIds(tagsI18n.data, "tag_id", publishedTagIds),
     partners: partners.data ?? [],
     partnersI18n: (partnersI18n.data as any[]) ?? [],
-    tagLinks: tagLinks.data ?? [],
-    partnerLinks: partnerLinks.data ?? [],
+    tagLinks: publishedTagLinks,
+    partnerLinks: publishedPartnerLinks,
   };
 });
 
@@ -171,7 +189,8 @@ export const getNewsList = createServerFn({ method: "GET" }).handler(async () =>
     sb.from("news").select("*").eq("published", true).order("published_at", { ascending: false }),
     sb.from("news_i18n").select("*"),
   ]);
-  return { news: news.data ?? [], newsI18n: newsI18n.data ?? [] };
+  const publishedIds = new Set((news.data ?? []).map((row) => row.id));
+  return { news: news.data ?? [], newsI18n: filterRowsByIds(newsI18n.data, "news_id", publishedIds) };
 });
 
 export const getNewsArticle = createServerFn({ method: "GET" })
@@ -185,11 +204,13 @@ export const getNewsArticle = createServerFn({ method: "GET" })
       sb.from("news").select("*").eq("published", true).order("published_at", { ascending: false }).limit(30),
       sb.from("news_i18n").select("*"),
     ]);
+    const latestIds = new Set((latest.data ?? []).map((row) => row.id));
+    latestIds.add(article.data.id);
     return {
       article: article.data,
-      i18n: i18n.data ?? [],
+      i18n: filterRowsByIds(i18n.data, "news_id", new Set([article.data.id])),
       latest: (latest.data ?? []).filter((n) => n.id !== article.data!.id),
-      latestI18n: latestI18n.data ?? [],
+      latestI18n: filterRowsByIds(latestI18n.data, "news_id", latestIds),
     };
   });
 
@@ -211,7 +232,11 @@ export const getAlbumsList = createServerFn({ method: "GET" }).handler(async () 
     (sb.from("albums" as any) as any).select("*").eq("published", true).order("published_at", { ascending: false }),
     (sb.from("albums_i18n" as any) as any).select("*"),
   ]);
-  return { albums: (albums.data as any[]) ?? [], albumsI18n: (albumsI18n.data as any[]) ?? [] };
+  const publishedIds = new Set(((albums.data as any[]) ?? []).map((row) => row.id));
+  return {
+    albums: (albums.data as any[]) ?? [],
+    albumsI18n: filterRowsByIds((albumsI18n.data as any[]) ?? [], "album_id", publishedIds),
+  };
 });
 
 export const getAlbum = createServerFn({ method: "GET" })
@@ -222,7 +247,7 @@ export const getAlbum = createServerFn({ method: "GET" })
       .select("*").eq("slug", data.slug).eq("published", true).maybeSingle();
     if (!album.data) return null;
     const i18n = await (sb.from("albums_i18n" as any) as any).select("*").eq("album_id", album.data.id);
-    return { album: album.data, i18n: (i18n.data as any[]) ?? [] };
+    return { album: album.data, i18n: filterRowsByIds((i18n.data as any[]) ?? [], "album_id", new Set([album.data.id])) };
   });
 
 export const getPartners = createServerFn({ method: "GET" }).handler(async () => {
@@ -242,9 +267,10 @@ export const getAboutExtras = createServerFn({ method: "GET" }).handler(async ()
     (sb.from("team_members" as any) as any).select("*").eq("published", true).order("sort_order"),
     (sb.from("team_members_i18n" as any) as any).select("*"),
   ]);
+  const publishedValueIds = new Set(((values.data as any[]) ?? []).map((row) => row.id));
   return {
     values: (values.data as any[]) ?? [],
-    valuesI18n: (valuesI18n.data as any[]) ?? [],
+    valuesI18n: filterRowsByIds((valuesI18n.data as any[]) ?? [], "value_id", publishedValueIds),
     team: (team.data as any[]) ?? [],
     teamI18n: (teamI18n.data as any[]) ?? [],
   };
@@ -259,7 +285,7 @@ export const getPage = createServerFn({ method: "GET" })
     const page = await sb.from("pages").select("*").eq("slug", data.slug).eq("published", true).maybeSingle();
     if (!page.data) return null;
     const i18n = await sb.from("pages_i18n").select("*").eq("page_id", page.data.id);
-    return { page: page.data, i18n: i18n.data ?? [] };
+    return { page: page.data, i18n: filterRowsByIds(i18n.data, "page_id", new Set([page.data.id])) };
   });
 
 export const submitContactMessage = createServerFn({ method: "POST" })
@@ -285,7 +311,11 @@ export const getArticlesList = createServerFn({ method: "GET" }).handler(async (
     (sb.from("articles" as any) as any).select("*").eq("published", true).order("published_at", { ascending: false }),
     (sb.from("articles_i18n" as any) as any).select("*"),
   ]);
-  return { articles: (articles.data as any[]) ?? [], articlesI18n: (articlesI18n.data as any[]) ?? [] };
+  const publishedIds = new Set(((articles.data as any[]) ?? []).map((row) => row.id));
+  return {
+    articles: (articles.data as any[]) ?? [],
+    articlesI18n: filterRowsByIds((articlesI18n.data as any[]) ?? [], "article_id", publishedIds),
+  };
 });
 
 export const getArticle = createServerFn({ method: "GET" })
@@ -300,11 +330,13 @@ export const getArticle = createServerFn({ method: "GET" })
       (sb.from("articles" as any) as any).select("*").eq("published", true).order("published_at", { ascending: false }).limit(30),
       (sb.from("articles_i18n" as any) as any).select("*"),
     ]);
+    const latestIds = new Set(((latest.data as any[]) ?? []).map((row) => row.id));
+    latestIds.add(article.data.id);
     return {
       article: article.data as any,
-      i18n: (i18n.data as any[]) ?? [],
+      i18n: filterRowsByIds((i18n.data as any[]) ?? [], "article_id", new Set([article.data.id])),
       latest: ((latest.data as any[]) ?? []).filter((n: any) => n.id !== article.data.id),
-      latestI18n: (latestI18n.data as any[]) ?? [],
+      latestI18n: filterRowsByIds((latestI18n.data as any[]) ?? [], "article_id", latestIds),
     };
   });
 

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { filterRowsByIds, hasActiveRole } from "@/lib/security-authorization";
 
 async function admin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -9,20 +10,31 @@ async function admin() {
 
 async function assertStaff(userId: string) {
   const sb = await admin();
-  const { data } = await sb.from("user_roles").select("role").eq("user_id", userId)
-    .in("role", ["super_admin", "admin", "editor"]);
-  if (!data || data.length === 0) throw new Error("Forbidden");
+  const [profileResult, rolesResult] = await Promise.all([
+    sb.from("profiles").select("status").eq("id", userId).maybeSingle(),
+    sb.from("user_roles").select("role").eq("user_id", userId),
+  ]);
+  const roles = (rolesResult.data ?? []).map((row) => row.role);
+  if (!hasActiveRole(profileResult.data?.status, roles, ["super_admin", "admin", "editor"])) {
+    throw new Error("Forbidden");
+  }
 }
 
 /* ---------- PUBLIC: FAQ ---------- */
 
 export const getFaqs = createServerFn({ method: "GET" }).handler(async () => {
   const sb = await admin();
-  const [faqs, faqsI18n] = await Promise.all([
-    (sb.from("faqs" as any) as any).select("*").eq("published", true).order("sort_order"),
-    (sb.from("faqs_i18n" as any) as any).select("*"),
-  ]);
-  return { faqs: (faqs.data as any[]) ?? [], faqsI18n: (faqsI18n.data as any[]) ?? [] };
+  const faqs = await
+    (sb.from("faqs" as any) as any).select("*").eq("published", true).order("sort_order");
+  const publishedFaqs = (faqs.data as any[]) ?? [];
+  const publishedIds = new Set(publishedFaqs.map((faq) => faq.id));
+  const translations = publishedIds.size > 0
+    ? await (sb.from("faqs_i18n" as any) as any).select("*").in("faq_id", [...publishedIds])
+    : { data: [] };
+  return {
+    faqs: publishedFaqs,
+    faqsI18n: filterRowsByIds(translations.data as any[], "faq_id", publishedIds),
+  };
 });
 
 /* ---------- PUBLIC: DONATIONS ---------- */

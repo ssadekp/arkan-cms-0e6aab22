@@ -7,6 +7,7 @@ import { useI18n, pickI18n } from "@/lib/i18n";
 import { getFaqs } from "@/lib/support.functions";
 import { getSiteData } from "@/lib/content.functions";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { safeJsonLd } from "@/lib/security-authorization";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { HelpCircle, Search, MessageSquare } from "lucide-react";
@@ -49,7 +50,7 @@ function Body() {
     return list.filter((r) => (r.question + " " + r.answer).toLowerCase().includes(term));
   }, [data, lang, q]);
 
-  const faqJsonLd = useMemo(() => JSON.stringify({
+  const faqJsonLd = useMemo(() => safeJsonLd({
     "@context": "https://schema.org",
     "@type": "FAQPage",
     mainEntity: rows.map((r) => ({
