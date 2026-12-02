@@ -28,6 +28,7 @@ import { Upload, Loader2, Trash2, FileText, Eye, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { ImageUpload } from "@/components/admin/ImageUpload";
 import { DocumentReader, type ReadableDocument } from "@/components/site/DocumentReader";
+import { Switch } from "@/components/ui/switch";
 
 const BUCKET = "charity-docs";
 
@@ -66,10 +67,11 @@ function DocumentsAdmin() {
   const [imageUrl, setImageUrl] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [selected, setSelected] = useState<ReadableDocument | null>(null);
+  const [published, setPublished] = useState(false);
 
   function resetForm() {
     setTitleAr(""); setTitleEn(""); setCategory("regulation");
-    setFile(null); setImageUrl(""); setEditing(null);
+    setFile(null); setImageUrl(""); setEditing(null); setPublished(false);
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -110,6 +112,7 @@ function DocumentsAdmin() {
           category,
           file_url: fileUrl,
           image_url: imageUrl || null,
+          published,
         };
       const { error: insErr } = editing
         ? await supabase.from("documents").update(values).eq("id", editing)
@@ -172,6 +175,15 @@ function DocumentsAdmin() {
                 </SelectContent>
               </Select>
             </div>
+            <div className="flex items-center gap-3">
+              <Switch
+                id="document-published"
+                checked={published}
+                onCheckedChange={setPublished}
+                disabled={busy}
+              />
+              <Label htmlFor="document-published">Publish on Resources page</Label>
+            </div>
             <div className="space-y-1.5">
               <Label>{editing ? "Replace PDF (optional)" : "PDF File"}</Label>
               <Input
@@ -209,6 +221,7 @@ function DocumentsAdmin() {
                   <TableHead>Arabic Title</TableHead>
                   <TableHead>English Title</TableHead>
                   <TableHead>Category</TableHead>
+                  <TableHead>Visibility</TableHead>
                   <TableHead>File</TableHead>
                   <TableHead className="w-24"></TableHead>
                 </TableRow>
@@ -227,12 +240,18 @@ function DocumentsAdmin() {
                       <Badge variant="secondary">{CATEGORY_LABELS[doc.category as Category]}</Badge>
                     </TableCell>
                     <TableCell>
+                      <Badge variant={doc.published ? "default" : "outline"}>
+                        {doc.published ? "Published" : "Draft"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
                       <Button variant="ghost" size="sm" onClick={() => setSelected(doc)}>Open <Eye className="h-3 w-3 ms-1" /></Button>
                     </TableCell>
                     <TableCell>
                       <Button variant="ghost" size="icon" aria-label="Edit document" disabled={busy} onClick={() => {
                         setEditing(doc.id); setTitleAr(doc.title_ar); setTitleEn(doc.title_en);
                         setCategory(doc.category as Category); setImageUrl(doc.image_url ?? "");
+                        setPublished(doc.published);
                         setFile(null); if (fileRef.current) fileRef.current.value = "";
                         window.scrollTo({ top: 0, behavior: "smooth" });
                       }}><Pencil className="h-4 w-4" /></Button>

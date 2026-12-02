@@ -383,6 +383,7 @@ export type Database = {
           file_url: string
           id: string
           image_url: string | null
+          published: boolean
           title_ar: string
           title_en: string
         }
@@ -393,6 +394,7 @@ export type Database = {
           file_url: string
           id?: string
           image_url?: string | null
+          published?: boolean
           title_ar?: string
           title_en?: string
         }
@@ -402,6 +404,7 @@ export type Database = {
           file_url?: string
           id?: string
           image_url?: string | null
+          published?: boolean
           title_ar?: string
           title_en?: string
         }

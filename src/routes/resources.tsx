@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { FileText, Eye } from "lucide-react";
 import { DocumentReader, type ReadableDocument } from "@/components/site/DocumentReader";
+import { filterPublishedDocuments } from "@/lib/document-visibility";
 
 type Category = "regulation" | "form" | "achievement";
 
@@ -44,6 +45,7 @@ function Body() {
       const { data, error } = await supabase
         .from("documents")
         .select("*")
+        .eq("published", true)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
@@ -51,7 +53,9 @@ function Body() {
     staleTime: 60_000,
   });
 
-  const filtered = (data ?? []).filter((d) => tab === "all" || d.category === tab);
+  const filtered = filterPublishedDocuments(data ?? []).filter(
+    (d) => tab === "all" || d.category === tab,
+  );
 
   const title = lang === "ar" ? "الوثائق والتقارير" : "Documents";
   const subtitle =
