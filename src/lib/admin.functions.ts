@@ -237,7 +237,7 @@ const resourceWritableFields: Record<string, readonly string[]> = {
   focus_areas: ["slug", "hero_image", "gallery", "sort_order", "published", "icon"],
   projects: ["slug", "hero_image", "gallery", "focus_area_id", "sort_order", "published", "status", "latitude", "longitude"],
   news: ["slug", "hero_image", "gallery", "published"],
-  partners: ["name", "logo_url", "website_url", "show_on_home", "sort_order"],
+  partners: ["name", "logo_url", "website_url", "show_on_home", "sort_order", "published"],
   homepage_stats: ["icon", "value", "sort_order", "active"],
   albums: ["slug", "cover_image", "gallery", "published"],
   video_albums: ["slug", "cover_image", "videos", "published"],

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   filterRowsByIds,
+  filterPublishedRows,
   hasActiveRole,
   onlyAllowedFields,
   safeJsonLd,
@@ -30,6 +31,13 @@ describe("security authorization helpers", () => {
     expect(filterRowsByIds(rows, "page_id", new Set(["published-page"]))).toEqual([
       { page_id: "published-page", title: "Live" },
     ]);
+  });
+
+  it("keeps unpublished partner records out of public data", () => {
+    expect(filterPublishedRows([
+      { id: "published-partner", published: true },
+      { id: "draft-partner", published: false },
+    ])).toEqual([{ id: "published-partner", published: true }]);
   });
 
   it("escapes script-closing characters in structured page data", () => {

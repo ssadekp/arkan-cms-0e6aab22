@@ -6,3 +6,4 @@
 - Homepage AI advice uses an administrator-authorized streaming server route with server-only Gateway helpers; recommendations remain advisory and never mutate homepage settings or execute generated code.
 - Initial super-admin access is provisioned through an idempotent private CLI bootstrap; public first-run setup never creates privileged accounts.
 - Keep shared server authorization, request-field allowlists, and public-row filtering in `security-authorization.ts` so sensitive actions use testable guards.
+- Partner records and translations are public only when the partner is published; enforce this in both database policies and server responses because server-side admin reads bypass row policies.

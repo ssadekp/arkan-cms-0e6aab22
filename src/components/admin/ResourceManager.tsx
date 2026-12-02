@@ -22,6 +22,7 @@ type Table = "pages" | "focus_areas" | "projects" | "news" | "partners" | "homep
 export interface FieldSpec {
   key: string;
   label: string;
+  defaultValue?: unknown;
   type?: "text" | "textarea" | "rich" | "url" | "number" | "boolean" | "image" | "gallery" | "videos" | "select" | "enum" | "tags" | "partners";
   options?: { value: string; label: string }[];
   i18n?: boolean;
@@ -63,6 +64,7 @@ export function ResourceManager({ table, title, rootFields, i18nFields, hasI18n 
   const allFocusAreaPartners: any[] = (data as any)?.focusAreaPartners ?? [];
 
   function defaultFor(f: FieldSpec) {
+    if (f.defaultValue !== undefined) return f.defaultValue;
     if (f.type === "boolean") return true;
     if (f.type === "number") return 0;
     if (f.type === "gallery" || f.type === "videos") return "[]";

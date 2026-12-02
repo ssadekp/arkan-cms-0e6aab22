@@ -38,6 +38,12 @@ export function filterRowsByIds<T>(
   });
 }
 
+export function filterPublishedRows<T extends { id: string; published: boolean }>(
+  rows: readonly T[] | null | undefined,
+): T[] {
+  return (rows ?? []).filter((row) => row.published === true);
+}
+
 export function safeJsonLd(value: unknown): string {
   return (JSON.stringify(value) ?? "null").replace(/</g, "\\u003c");
 }

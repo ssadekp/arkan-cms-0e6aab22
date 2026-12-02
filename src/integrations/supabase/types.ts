@@ -874,6 +874,7 @@ export type Database = {
           id: string
           logo_url: string | null
           name: string
+          published: boolean
           show_on_home: boolean
           sort_order: number
           updated_at: string
@@ -885,6 +886,7 @@ export type Database = {
           id?: string
           logo_url?: string | null
           name: string
+          published?: boolean
           show_on_home?: boolean
           sort_order?: number
           updated_at?: string
@@ -895,6 +897,7 @@ export type Database = {
           id?: string
           logo_url?: string | null
           name?: string
+          published?: boolean
           show_on_home?: boolean
           sort_order?: number
           updated_at?: string

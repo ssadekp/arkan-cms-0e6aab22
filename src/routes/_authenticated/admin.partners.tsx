@@ -13,6 +13,7 @@ export const Route = createFileRoute("/_authenticated/admin/partners")({
           { key: "logo_url", label: "Logo", type: "image" },
           { key: "website_url", label: "Website URL" },
           { key: "show_on_home", label: "Show on home", type: "boolean" },
+          { key: "published", label: "Published on website", type: "boolean", defaultValue: false },
           { key: "sort_order", label: "Sort order", type: "number" },
         ]}
         i18nFields={[

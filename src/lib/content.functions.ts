@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { filterRowsByIds } from "@/lib/security-authorization";
+import { filterPublishedRows, filterRowsByIds } from "@/lib/security-authorization";
 
 async function admin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -40,7 +40,7 @@ export const getHomeData = createServerFn({ method: "GET" }).handler(async () =>
     sb.from("projects_i18n").select("*"),
     sb.from("news").select("*").eq("published", true).order("published_at", { ascending: false }).limit(3),
     sb.from("news_i18n").select("*"),
-    sb.from("partners").select("*").eq("show_on_home", true).order("sort_order"),
+    sb.from("partners").select("*").eq("published", true).eq("show_on_home", true).order("sort_order"),
     (sb.from("partners_i18n" as any) as any).select("*"),
     sb.from("homepage_stats").select("*").eq("active", true).order("sort_order"),
     sb.from("homepage_stats_i18n").select("*"),
@@ -48,7 +48,8 @@ export const getHomeData = createServerFn({ method: "GET" }).handler(async () =>
   const focusIds = new Set((focus.data ?? []).map((row) => row.id));
   const projectIds = new Set((projects.data ?? []).map((row) => row.id));
   const newsIds = new Set((news.data ?? []).map((row) => row.id));
-  const partnerIds = new Set((partners.data ?? []).map((row) => row.id));
+  const publicPartners = filterPublishedRows(partners.data);
+  const partnerIds = new Set(publicPartners.map((row) => row.id));
   const statIds = new Set((stats.data ?? []).map((row) => row.id));
   return {
     focus: focus.data ?? [],
@@ -57,7 +58,7 @@ export const getHomeData = createServerFn({ method: "GET" }).handler(async () =>
     projectsI18n: filterRowsByIds(projectsI18n.data, "project_id", projectIds),
     news: news.data ?? [],
     newsI18n: filterRowsByIds(newsI18n.data, "news_id", newsIds),
-    partners: partners.data ?? [],
+    partners: publicPartners,
     partnersI18n: filterRowsByIds(partnersI18n.data as any[], "partner_id", partnerIds),
     stats: stats.data ?? [],
     statsI18n: filterRowsByIds(statsI18n.data, "stat_id", statIds),
@@ -77,12 +78,15 @@ export const getFocusArea = createServerFn({ method: "GET" })
       sb.from("projects").select("*").eq("focus_area_id", focus.data.id).eq("published", true).order("published_at", { ascending: false }),
       sb.from("projects_i18n").select("*"),
       (sb.from("focus_area_partners" as any) as any).select("partner_id").eq("focus_area_id", focus.data.id),
-      sb.from("partners").select("*"),
+      sb.from("partners").select("*").eq("published", true),
       (sb.from("partners_i18n" as any) as any).select("*"),
       sb.from("focus_areas").select("*").eq("published", true).order("sort_order"),
       sb.from("focus_areas_i18n").select("*"),
     ]);
     const partnerIds = new Set(((partnerLinks.data ?? []) as any[]).map((p: any) => p.partner_id));
+    const publicPartners = filterPublishedRows(partners.data);
+    const linkedPartners = publicPartners.filter((partner) => partnerIds.has(partner.id));
+    const linkedPartnerIds = new Set(linkedPartners.map((partner) => partner.id));
     const focusIds = new Set((allFocus.data ?? []).map((row) => row.id));
     focusIds.add(focus.data.id);
     const projectIds = new Set((projects.data ?? []).map((row) => row.id));
@@ -91,8 +95,8 @@ export const getFocusArea = createServerFn({ method: "GET" })
       i18n: filterRowsByIds(i18n.data, "focus_area_id", new Set([focus.data.id])),
       projects: projects.data ?? [],
       projectsI18n: filterRowsByIds(projectsI18n.data, "project_id", projectIds),
-      partners: (partners.data ?? []).filter((p) => partnerIds.has(p.id)),
-      partnersI18n: filterRowsByIds(partnersI18n.data as any[], "partner_id", partnerIds),
+      partners: linkedPartners,
+      partnersI18n: filterRowsByIds(partnersI18n.data as any[], "partner_id", linkedPartnerIds),
       allFocus: (allFocus.data ?? []).filter((f) => f.id !== focus.data!.id),
       allFocusI18n: filterRowsByIds(allFocusI18n.data, "focus_area_id", focusIds),
     };
@@ -108,7 +112,7 @@ export const getProject = createServerFn({ method: "GET" })
     const [i18n, partnerLinks, partners, partnersI18n, tagLinks, tags, tagsI18n, focus, focusI18n, allFocus, allFocusI18n, related, relatedI18n] = await Promise.all([
       sb.from("projects_i18n").select("*").eq("project_id", project.data.id),
       sb.from("project_partners").select("partner_id").eq("project_id", project.data.id),
-      sb.from("partners").select("*"),
+      sb.from("partners").select("*").eq("published", true),
       (sb.from("partners_i18n" as any) as any).select("*"),
       sb.from("project_tags").select("tag_id").eq("project_id", project.data.id),
       sb.from("tags").select("*"),
@@ -127,14 +131,17 @@ export const getProject = createServerFn({ method: "GET" })
       sb.from("projects_i18n").select("*"),
     ]);
     const partnerIds = new Set((partnerLinks.data ?? []).map((p) => p.partner_id));
+    const publicPartners = filterPublishedRows(partners.data);
+    const linkedPartners = publicPartners.filter((partner) => partnerIds.has(partner.id));
+    const linkedPartnerIds = new Set(linkedPartners.map((partner) => partner.id));
     const tagIds = new Set((tagLinks.data ?? []).map((t) => t.tag_id));
     const focusIds = new Set((allFocus.data ?? []).map((row) => row.id));
     const relatedIds = new Set((related.data ?? []).map((row) => row.id));
     return {
       project: project.data,
       i18n: i18n.data ?? [],
-      partners: (partners.data ?? []).filter((p) => partnerIds.has(p.id)),
-      partnersI18n: filterRowsByIds(partnersI18n.data as any[], "partner_id", partnerIds),
+      partners: linkedPartners,
+      partnersI18n: filterRowsByIds(partnersI18n.data as any[], "partner_id", linkedPartnerIds),
       tags: (tags.data ?? []).filter((t) => tagIds.has(t.id)),
       tagsI18n: filterRowsByIds(tagsI18n.data, "tag_id", tagIds),
       focus: (focus as any).data ?? null,
@@ -156,7 +163,7 @@ export const getProjectsListing = createServerFn({ method: "GET" }).handler(asyn
     sb.from("focus_areas_i18n").select("*"),
     sb.from("tags").select("*"),
     sb.from("tags_i18n").select("*"),
-    sb.from("partners").select("*").order("sort_order"),
+    sb.from("partners").select("*").eq("published", true).order("sort_order"),
     (sb.from("partners_i18n" as any) as any).select("*"),
     sb.from("project_tags").select("*"),
     sb.from("project_partners").select("*"),
@@ -164,7 +171,13 @@ export const getProjectsListing = createServerFn({ method: "GET" }).handler(asyn
   const projectIds = new Set((projects.data ?? []).map((row) => row.id));
   const focusIds = new Set((focus.data ?? []).map((row) => row.id));
   const publishedTagLinks = filterRowsByIds(tagLinks.data, "project_id", projectIds);
-  const publishedPartnerLinks = filterRowsByIds(partnerLinks.data, "project_id", projectIds);
+  const publicPartners = filterPublishedRows(partners.data);
+  const publicPartnerIds = new Set(publicPartners.map((partner) => partner.id));
+  const publishedPartnerLinks = filterRowsByIds(
+    filterRowsByIds(partnerLinks.data, "project_id", projectIds),
+    "partner_id",
+    publicPartnerIds,
+  );
   const publishedTagIds = new Set(publishedTagLinks.map((row) => row.tag_id));
   return {
     projects: projects.data ?? [],
@@ -173,8 +186,8 @@ export const getProjectsListing = createServerFn({ method: "GET" }).handler(asyn
     focusI18n: filterRowsByIds(focusI18n.data, "focus_area_id", focusIds),
     tags: (tags.data ?? []).filter((row) => publishedTagIds.has(row.id)),
     tagsI18n: filterRowsByIds(tagsI18n.data, "tag_id", publishedTagIds),
-    partners: partners.data ?? [],
-    partnersI18n: (partnersI18n.data as any[]) ?? [],
+    partners: publicPartners,
+    partnersI18n: filterRowsByIds(partnersI18n.data as any[], "partner_id", publicPartnerIds),
     tagLinks: publishedTagLinks,
     partnerLinks: publishedPartnerLinks,
   };
@@ -253,10 +266,15 @@ export const getAlbum = createServerFn({ method: "GET" })
 export const getPartners = createServerFn({ method: "GET" }).handler(async () => {
   const sb = await admin();
   const [r, i] = await Promise.all([
-    sb.from("partners").select("*").order("sort_order"),
+    sb.from("partners").select("*").eq("published", true).order("sort_order"),
     (sb.from("partners_i18n" as any) as any).select("*"),
   ]);
-  return { partners: r.data ?? [], partnersI18n: (i.data as any[]) ?? [] };
+  const publicPartners = filterPublishedRows(r.data);
+  const publicPartnerIds = new Set(publicPartners.map((partner) => partner.id));
+  return {
+    partners: publicPartners,
+    partnersI18n: filterRowsByIds(i.data as any[], "partner_id", publicPartnerIds),
+  };
 });
 
 export const getAboutExtras = createServerFn({ method: "GET" }).handler(async () => {
